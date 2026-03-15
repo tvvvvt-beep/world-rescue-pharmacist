@@ -1,113 +1,152 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 
-export async function POST(req: NextRequest) {
-    try {
-        const formData = await req.formData();
-        const imageFront = formData.get("imageFront") as File | null;
-        const imageBack = formData.get("imageBack") as File | null;
+// Simple in-memory rate limiter (best-effort; resets per serverless instance)
+let requestCount = 0;
+let resetDate = new Date().toDateString();
+const DAILY_LIMIT = 150;
 
-        if (!imageFront || !imageBack) {
-            return NextResponse.json(
-                { error: "表面と裏面の両方の画像が必要です。" },
-                { status: 400 }
-            );
-        }
-
-        // Convert Files to Base64
-        const bufferFront = await imageFront.arrayBuffer();
-        const base64Front = Buffer.from(bufferFront).toString("base64");
-
-        const bufferBack = await imageBack.arrayBuffer();
-        const base64Back = Buffer.from(bufferBack).toString("base64");
-
-        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-        // 薬学知識を持つSystem Instructionの定義
-        const systemInstruction = `
-あなたは日本の調剤薬局で働く、極めて優秀な薬剤師アシスタントです。
-以下の【薬学知識ベース】と【判定ルール】を厳密に適用して、画像から薬を特定し、その「標準的な用法・用量（飲み方）」を提示してください。
-
-【薬学知識ベース】
-1. ジェネリック医薬品の命名規則:「成分名 ＋ 剤形 ＋ 規格 ＋ 『メーカー略称』」となることが多い。
-   (例: アムロジピン錠5mg「トーワ」、ロキソプロフェンNa錠60mg「サワイ」)
-2. 代表的なメーカー略称:
-   - 「SANIK」= サノフィのジェネリック
-   - 「サワイ」= 沢井製薬
-   - 「トーワ」= 東和薬品
-   - 「日医工」= 日医工
-   - 「アメル」= 共和薬品
-   - 「サンド」= サンド
-   - 「YD」= 陽進堂
-3. 配合錠によくあるパターン:
-   - 「ブソフェキ配合錠」= ブデソニド ＋ フェキソフェナジン塩酸塩 の配合錠
-4. 用法・用量の一般的知識:
-   - 多くの内服薬は「1日2回 朝夕食後」や「1日3回 毎食後」、「1日1回 寝る前」などの標準的なパターンがある。
-   - 頓服（痛み止めなど）は「痛みがある時、〇〇時間以上あけて」といったパターンがある。
-5. PTPシートの特徴:
-   - 表面(膨らんでいる方)には「成分名」や「用量(mgなど)」が印字されやすい。
-   - 裏面(銀色の方)には「製品名(フルネーム)」と「メーカー略称(SANIKなど)」が印字されやすい。
-
-【判定ルール】
-- 提供された「表面」と「裏面」の画像の両方のテキストを統合して判断すること。
-- ジェネリックや配合錠の表記があれば、省略せずに必ずフルの製品名として出力すること。
-- **特定した薬品に基づき、日本で一般的に処方される「標準的な用法・用量」を特定または推測して提示すること。**
-`;
-
-        const prompt = `
-画像内の文字を注意深く読み取り、あなたの持つ知識ベースと照らし合わせて、最終的な「薬品の正確なフルネーム」「一般的な用途・効能」そして「標準的な用法・用量（飲み方）」を特定してください。
-必ず以下のJSON形式でのみ出力してください。マークダウンの\`\`\`json\`\`\`などの修飾は絶対に含めないでください。
-
-{
-  "name": "（薬の正確なフルネーム。メーカー名や「配合錠」などの記載が見つかればそれも含む）",
-  "usage": "（どんな症状の時に飲む薬か、誰にでもわかる簡潔な説明）",
-  "dosage": "（例：1日3回 毎食後 1〜2錠 など。その薬の標準的な飲み方）"
+function checkRateLimit(): boolean {
+  const today = new Date().toDateString();
+  if (today !== resetDate) {
+    requestCount = 0;
+    resetDate = today;
+  }
+  if (requestCount >= DAILY_LIMIT) return false;
+  requestCount++;
+  return true;
 }
+
+function detectLanguage(acceptLanguage: string | null): string {
+  if (!acceptLanguage) return "ja";
+  const lang = acceptLanguage.split(",")[0].split("-")[0].toLowerCase();
+  const supported = ["ja", "en", "ar", "es", "fr", "zh", "ko", "pt", "de", "hi"];
+  return supported.includes(lang) ? lang : "en";
+}
+
+export async function POST(req: NextRequest) {
+  if (!checkRateLimit()) {
+    return NextResponse.json(
+      { error: "RATE_LIMIT", message: "Daily limit reached. Please try again tomorrow. / 本日の利用上限に達しました。明日またお試しください。" },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const formData = await req.formData();
+    const imageFront = formData.get("imageFront") as File | null;
+    const imageBack = formData.get("imageBack") as File | null;
+
+    if (!imageFront) {
+      return NextResponse.json(
+        { error: "Front image is required. / 表面の画像が必要です。" },
+        { status: 400 }
+      );
+    }
+
+    const lang = detectLanguage(req.headers.get("accept-language"));
+
+    const bufferFront = await imageFront.arrayBuffer();
+    const base64Front = Buffer.from(bufferFront).toString("base64");
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const parts: any[] = [
+      {
+        inlineData: {
+          data: base64Front,
+          mimeType: imageFront.type,
+        },
+      },
+    ];
+
+    if (imageBack) {
+      const bufferBack = await imageBack.arrayBuffer();
+      const base64Back = Buffer.from(bufferBack).toString("base64");
+      parts.push({
+        inlineData: {
+          data: base64Back,
+          mimeType: imageBack.type,
+        },
+      });
+    }
+
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+    const systemInstruction = `
+You are a world-class pharmacist assistant with comprehensive knowledge of medications from every country.
+You analyze pill/tablet/medication package images and identify them with maximum accuracy.
+
+KNOWLEDGE BASE:
+1. Japanese generics naming: "Component + Form + Strength + Maker" (e.g., アムロジピン錠5mg「トーワ」)
+2. Common Japanese manufacturers: SANIK=Sanofi generic, サワイ=Sawai Pharmaceutical, トーワ=Towa Yakuhin, 日医工=Nichi-Iko, YD=Yojindo
+3. PTP blister packs: front (raised/convex side) has component name and strength; back (silver foil) has full product name and manufacturer code
+4. International pills: use imprint codes, colors, shapes, and packaging text to cross-reference
+5. WHO essential medicines list and common humanitarian aid medications
+6. Pills from conflict zones, refugee settings, and developing countries
+
+CRITICAL RULES:
+- Analyze ALL provided images (front and back if both available; front only if just one provided)
+- If only one image is provided, use all visible information to make the best possible identification
+- RESPOND ENTIRELY in the language code: ${lang} (translate everything including drug names' descriptions)
+- Confidence must be: "high" (>80% sure), "medium" (50-80% sure), "low" (<50% sure)
+- Even at low confidence, provide your best guess — in emergency situations, partial information is better than none
+- Include a warning ONLY if there is a critical, life-safety concern (overdose risk, pregnancy danger, children warning, severe interaction). Keep warning concise.
+- Output ONLY valid JSON — no markdown, no extra text
 `;
 
-        const response = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: [
-                {
-                    role: "user",
-                    parts: [
-                        { text: prompt },
-                        {
-                            inlineData: {
-                                data: base64Front,
-                                mimeType: imageFront.type,
-                            }
-                        },
-                        {
-                            inlineData: {
-                                data: base64Back,
-                                mimeType: imageBack.type,
-                            }
-                        }
-                    ]
-                }
-            ],
-            config: {
-                systemInstruction: systemInstruction,
-                responseMimeType: "application/json",
-            }
-        });
+    const prompt = `Analyze the medication image(s). Read all visible text carefully. Note shape, color, size, and any imprint codes or markings. Cross-reference with your pharmaceutical knowledge.
 
-        const resultText = response.text || "";
-        let resultJson;
-        try {
-            resultJson = JSON.parse(resultText);
-        } catch (_) {
-            console.error("Failed to parse JSON:", resultText);
-            throw new Error("AIからの応答の解析に失敗しました。");
-        }
+IMPORTANT: Respond in language: ${lang}
 
-        return NextResponse.json(resultJson);
-    } catch (error) {
-        console.error("API Error:", error);
-        return NextResponse.json(
-            { error: "画像の解析中にエラーが発生しました。" },
-            { status: 500 }
-        );
+Output ONLY this JSON (no markdown, no code blocks):
+{
+  "name": "Exact full medication name including strength and manufacturer if identifiable",
+  "usage": "What this medication treats, in plain language that anyone can understand",
+  "dosage": "Standard dosage instructions (e.g.: 1 tablet twice daily after meals)",
+  "confidence": "high",
+  "warning": "Critical safety warning OR null",
+  "lang": "${lang}"
+}
+
+confidence must be exactly one of: "high", "medium", "low"
+warning must be a string with a critical warning, or null if there is no critical concern.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: prompt }, ...parts],
+        },
+      ],
+      config: {
+        systemInstruction: systemInstruction,
+        responseMimeType: "application/json",
+      },
+    });
+
+    const resultText = response.text || "";
+    let resultJson;
+    try {
+      resultJson = JSON.parse(resultText);
+    } catch (_) {
+      console.error("Failed to parse JSON:", resultText);
+      throw new Error("AI response could not be parsed.");
     }
+
+    return NextResponse.json(resultJson);
+  } catch (error: unknown) {
+    console.error("API Error:", error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    if (errorMessage.includes("quota") || errorMessage.includes("429") || errorMessage.includes("Resource has been exhausted")) {
+      return NextResponse.json(
+        { error: "RATE_LIMIT", message: "Service temporarily at capacity. Please try again later." },
+        { status: 429 }
+      );
+    }
+    return NextResponse.json(
+      { error: "Analysis failed. Please try again with a clearer image." },
+      { status: 500 }
+    );
+  }
 }

@@ -7,6 +7,9 @@
   --border: #e2e8f0;
   --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
   --border-radius: 1rem;
+  --warning-bg: #fef2f2;
+  --warning-border: #ef4444;
+  --warning-text: #991b1b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,6 +21,9 @@
     --surface: #1e293b;
     --border: #334155;
     --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.5);
+    --warning-bg: #3b0000;
+    --warning-border: #ef4444;
+    --warning-text: #fca5a5;
   }
 }
 
@@ -36,7 +42,7 @@ body {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'Inter', 'Noto Sans JP', Arial, Helvetica, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

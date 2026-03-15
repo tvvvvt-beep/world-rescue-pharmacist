@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Pharmacist: World Rescue Version (AI薬剤師 世界救出版)
 
-## Getting Started
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Engine: Gemini 2.5 Flash](https://img.shields.io/badge/Engine-Gemini%202.5%20Flash-blue)](https://deepmind.google/technologies/gemini/)
 
-First, run the development server:
+## 🌍 Mission
+This project was born from a personal need to identify "leftover medications" and evolved through a conversation with AI into a tool for **global humanitarian aid**. Our goal is to provide accurate medication identification in conflict zones, refugee settings, and emergency situations where medical infrastructure is limited.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+「去年の残りの薬、これなんだっけ？」という個人の悩みから始まり、AIとの対話を通じて「戦場や緊急事態で命を救うツール」へと進化したプロジェクトです。
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## ✨ Features
+- **Visual Identification**: Identify pills/blisters via high-precision image analysis.
+- **Humanitarian Focus**: Optimized for WHO Essential Medicines and common aid medications.
+- **Multilingual Support**: Automatically detects and responds in the user's primary language.
+- **Safety First**: Prioritizes critical warnings (pregnancy, children, overdose).
+- **Graceful Inference**: Provides "best-effort" reasoning even when information is partial—crucial for emergency survival.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 🚀 Tech Stack
+- **AI**: Gemini 2.5 Flash (Google DeepMind)
+- **Framework**: Next.js 15 (App Router)
+- **Language**: TypeScript
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 🛠 Setup
+1.  **Clone the repository**:
+    ```bash
+    git clone https://github.com/yourusername/world-rescue-pharmacist.git
+    cd world-rescue-pharmacist
+    ```
+2.  **Install dependencies**:
+    ```bash
+    npm install
+    ```
+3.  **Environment Variables**:
+    Create a `.env.local` file and add your Gemini API Key:
+    ```env
+    GEMINI_API_KEY=your_key_here
+    ```
+4.  **Run Development Server**:
+    ```bash
+    npm run dev
+    ```
 
-## Learn More
+## 🤝 Contributing
+We welcome contributions from pharmacists, medical professionals, and developers worldwide.
+- **Data**: Help us improve the knowledge base for medications used in specific regions.
+- **Localization**: Help translate the interface into more languages.
+- **Security**: Report any safety issues or identification inaccuracies.
 
-To learn more about Next.js, take a look at the following resources:
+## 📜 License
+This project is licensed under the **MIT License**. We want this technology to be used as widely as possible to save lives.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+*Created with the help of Claude + Gemini.*
